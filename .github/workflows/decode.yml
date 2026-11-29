@@ -1,0 +1,36 @@
+name: decode-charts
+on:
+  push:
+    branches: [main]
+    paths: ['incoming/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: decode
+  cancel-in-progress: false
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode base64 charts
+        run: |
+          shopt -s globstar nullglob
+          n=0
+          for f in incoming/**/*.b64; do
+            rel="${f#incoming/}"
+            out="charts/${rel%.b64}"
+            mkdir -p "$(dirname "$out")"
+            tr -d ' \r\n' < "$f" | base64 -d > "$out"
+            git rm -q "$f"
+            git add "$out"
+            n=$((n+1))
+          done
+          echo "decoded $n files"
+          if [ "$n" -gt 0 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Decode $n chart(s)"
+            for i in 1 2 3 4 5; do git pull --rebase -q && git push && break; sleep 3; done
+          fi
